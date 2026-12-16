@@ -25,6 +25,7 @@ jobs:
         run: |
           unzip -o SpeedTimer_cloud_build.zip -d project
           cd project/SpeedTimerAndroid
+          sed -i 's/Theme.Material.DayNight.NoActionBar/Theme.Material.NoActionBar/g' app/src/main/res/values/styles.xml
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
 
       - name: Upload APK
