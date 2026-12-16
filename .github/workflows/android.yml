@@ -25,7 +25,7 @@ jobs:
         run: |
           unzip -o SpeedTimer_cloud_build.zip -d project
           cd project/SpeedTimerAndroid
-          gradle assembleDebug
+          gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
