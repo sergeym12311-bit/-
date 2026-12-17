@@ -13,13 +13,11 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import java.util.Locale
 
 class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
-
     private lateinit var lm: LocationManager
     private val handler = Handler(Looper.getMainLooper())
     private var speedKmh = 0.0
@@ -54,7 +52,6 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         tone = try { ToneGenerator(AudioManager.STREAM_ALARM, 100) } catch (_: Exception) { null }
         tts = TextToSpeech(this, this)
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
         try {
             val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
             cameraId = cm.cameraIdList.firstOrNull { id ->
@@ -63,12 +60,9 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
                 ) == true
             }
         } catch (_: Exception) { }
-
         remainingMs = getSharedPreferences("settings", MODE_PRIVATE)
             .getInt("duration", 180).coerceIn(10, 7200) * 1000L
-
         startForeground(1, notification("Ожидание GPS…"))
-
         try {
             val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -78,10 +72,7 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
                     500L, 0f, this, Looper.getMainLooper()
                 )
             }
-        } catch (e: Exception) {
-            Log.e("SpeedService", "Location request failed", e)
-        }
-
+        } catch (e: Exception) { Log.e("SpeedService", "Location request failed", e) }
         lastTick = SystemClock.elapsedRealtime()
         handler.post(tick)
     }
@@ -97,25 +88,18 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
 
     override fun onLocationChanged(location: Location) {
         if (location.hasAccuracy() && location.accuracy > 35f) return
-
         val now = SystemClock.elapsedRealtime()
         lastGpsAt = now
         speedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
-
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val threshold = prefs.getInt("threshold", 95)
         if (speedKmh >= threshold) {
             belowSince = 0L
-            if (!finished && remainingMs > 0L) {
-                active = true
-                lastTick = now
-            }
+            if (!finished && remainingMs > 0L) { active = true; lastTick = now }
         } else {
             if (belowSince == 0L) belowSince = now
             active = false
-            if (now - belowSince >= prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L) {
-                resetTimer()
-            }
+            if (now - belowSince >= prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L) resetTimer()
         }
         publishStatus()
         updateNotification()
@@ -125,20 +109,12 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         val now = SystemClock.elapsedRealtime()
         val delta = (now - lastTick).coerceAtLeast(0L)
         lastTick = now
-
-        // If GPS updates disappear, pause the countdown without treating signal loss as slowing down.
-        if (lastGpsAt == 0L || now - lastGpsAt > gpsStaleMs) {
-            active = false
-            return
-        }
-
+        if (lastGpsAt == 0L || now - lastGpsAt > gpsStaleMs) { active = false; return }
         if (!active || finished || remainingMs <= 0L) return
-
         remainingMs = (remainingMs - delta).coerceAtLeast(0L)
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val warn1 = prefs.getInt("warn1", 30).coerceAtLeast(1) * 1000L
         val warn2 = prefs.getInt("warn2", 15).coerceAtLeast(1) * 1000L
-
         if (!warned1 && remainingMs <= warn1 && remainingMs > warn2) {
             warned1 = true
             if (prefs.getBoolean("sound", true)) speakWarning("Браток, пора притормозить", false)
@@ -156,30 +132,26 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     }
 
     private fun speakWarning(message: String, loud: Boolean) {
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val masterVolume = prefs.getInt("voice_volume", 85).coerceIn(0, 100) / 100f
+        val level = (masterVolume * if (loud) 1.0f else 0.78f).coerceIn(0f, 1f)
         val engine = tts
         if (ttsReady && engine != null) {
             try {
-                val volume = if (loud) 1.0f else 0.78f
                 val params = Bundle().apply {
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
+                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, level)
                     putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
                 }
-                engine.speak(message, TextToSpeech.QUEUE_FLUSH, params, "speed-warning-${SystemClock.elapsedRealtime()}")
-            } catch (_: Exception) {
-                beep(loud)
-            }
-        } else {
-            beep(loud)
-        }
+                engine.speak(message, TextToSpeech.QUEUE_FLUSH, params,
+                    "speed-warning-${SystemClock.elapsedRealtime()}")
+            } catch (_: Exception) { beep(loud) }
+        } else beep(loud)
     }
 
     private fun resetTimer() {
         remainingMs = getSharedPreferences("settings", MODE_PRIVATE)
             .getInt("duration", 180).coerceIn(10, 7200) * 1000L
-        active = false
-        finished = false
-        warned1 = false
-        warned2 = false
+        active = false; finished = false; warned1 = false; warned2 = false
         belowSince = 0L
         turnFlashOff()
         publishStatus()
@@ -198,8 +170,7 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         val id = cameraId ?: return
         try {
-            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            cm.setTorchMode(id, true)
+            (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(id, true)
             torchOn = true
             handler.postDelayed({ turnFlashOff() }, ms)
         } catch (_: Exception) { }
@@ -208,20 +179,17 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private fun turnFlashOff() {
         if (!torchOn) return
         try {
-            cameraId?.let {
-                (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(it, false)
-            }
+            cameraId?.let { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(it, false) }
         } catch (_: Exception) { }
         torchOn = false
     }
 
     private fun publishStatus() {
-        val paused = !active
         val update = Intent(MainActivity.ACTION_STATUS).apply {
             setPackage(packageName)
             putExtra(MainActivity.EXTRA_SPEED, speedKmh.toFloat())
             putExtra(MainActivity.EXTRA_REMAINING, remainingMs)
-            putExtra(MainActivity.EXTRA_PAUSED, paused)
+            putExtra(MainActivity.EXTRA_PAUSED, !active)
         }
         sendBroadcast(update)
     }
@@ -235,20 +203,13 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     }
 
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-        )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, StopReceiverService::class.java), PendingIntent.FLAG_IMMUTABLE
-        )
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, StopReceiverService::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, channel)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Speed Timer • ${String.format(Locale.US, "%.0f", speedKmh)} км/ч")
-            .setContentText(text)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
-            .build()
+            .setContentText(text).setContentIntent(open).setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop).build()
     }
 
     private fun updateNotification() {
@@ -267,14 +228,10 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     }
 
     override fun onBind(intent: Intent?) = null
-
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         try { lm.removeUpdates(this) } catch (_: Exception) { }
-        turnFlashOff()
-        tone?.release()
-        tts?.stop()
-        tts?.shutdown()
+        turnFlashOff(); tone?.release(); tts?.stop(); tts?.shutdown()
         super.onDestroy()
     }
 }
