@@ -11,22 +11,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
       - name: Build APK
         run: |
           unzip -o SpeedTimer_cloud_build.zip -d project
           cd project/SpeedTimerAndroid
-
-          # Apply the editable Kotlin sources stored in the repository root.
           SOURCE_DIR="$(dirname "$(find app/src/main -type f -name MainActivity.kt | head -n 1)")"
           if [ -z "$SOURCE_DIR" ] || [ "$SOURCE_DIR" = "." ]; then
             echo "Could not locate MainActivity.kt inside the Android project"
@@ -34,10 +29,12 @@ jobs:
           fi
           cp ../../MainActivity.kt "$SOURCE_DIR/MainActivity.kt"
           cp ../../SpeedService.kt "$SOURCE_DIR/SpeedService.kt"
-
+          cp ../../FloatingWidgetService.kt "$SOURCE_DIR/FloatingWidgetService.kt"
+          cp ../../AndroidManifest.xml app/src/main/AndroidManifest.xml
+          mkdir -p app/src/main/res/drawable
+          cp ../../speed_timer_icon.xml app/src/main/res/drawable/speed_timer_icon.xml
           sed -i 's/Theme.Material.DayNight.NoActionBar/Theme.Material.NoActionBar/g' app/src/main/res/values/styles.xml
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
