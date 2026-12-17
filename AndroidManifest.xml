@@ -5,10 +5,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="Speed Timer" android:allowBackup="false" android:supportsRtl="true">
+        android:label="Speed Timer" android:icon="@drawable/speed_timer_icon"
+        android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -17,6 +19,7 @@
         </activity>
         <service android:name=".SpeedService" android:exported="false"
             android:foregroundServiceType="location" />
+        <service android:name=".FloatingWidgetService" android:exported="false" />
         <service android:name=".StopReceiverService" android:exported="false" />
     </application>
 </manifest>

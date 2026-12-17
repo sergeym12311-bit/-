@@ -11,8 +11,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.Menu
@@ -28,7 +30,6 @@ import android.widget.SeekBar
 import java.util.Locale
 
 class MainActivity : Activity() {
-
     companion object {
         const val ACTION_STATUS = "ru.speedtimer.STATUS"
         const val EXTRA_SPEED = "speed"
@@ -52,11 +53,9 @@ class MainActivity : Activity() {
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ACTION_STATUS) return
-            renderStatus(
-                intent.getFloatExtra(EXTRA_SPEED, 0f),
+            renderStatus(intent.getFloatExtra(EXTRA_SPEED, 0f),
                 intent.getLongExtra(EXTRA_REMAINING, 180_000L),
-                intent.getBooleanExtra(EXTRA_PAUSED, true)
-            )
+                intent.getBooleanExtra(EXTRA_PAUSED, true))
         }
     }
 
@@ -75,18 +74,12 @@ class MainActivity : Activity() {
         super.onResume()
         val filter = IntentFilter(ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(statusReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else {
-            @Suppress("DEPRECATION")
-            registerReceiver(statusReceiver, filter)
-        }
+        else { @Suppress("DEPRECATION") registerReceiver(statusReceiver, filter) }
         receiverRegistered = true
     }
 
     override fun onPause() {
-        if (receiverRegistered) {
-            unregisterReceiver(statusReceiver)
-            receiverRegistered = false
-        }
+        if (receiverRegistered) { unregisterReceiver(statusReceiver); receiverRegistered = false }
         super.onPause()
     }
 
@@ -95,27 +88,23 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(12), dp(20), dp(18))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF21102F.toInt(), 0xFF42145D.toInt(), 0xFF21102F.toInt())
-            )
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF21102F.toInt(), 0xFF42145D.toInt(), 0xFF21102F.toInt()))
+            // Truck artwork is included in the build archive; keep the WB gradient as a safe fallback.
+            val bgId = resources.getIdentifier("wb_truck_bg", "drawable", packageName)
+            if (bgId != 0) {
+                try { setBackgroundResource(bgId); background.alpha = 210 } catch (_: Exception) { }
+            }
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
-            text = "SPEED TIMER"
-            textSize = 21f
-            setTextColor(WHITE)
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            letterSpacing = 0.08f
+            text = "SPEED TIMER"; textSize = 21f; setTextColor(WHITE)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); letterSpacing = 0.08f
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(52), 1f))
         val menuButton = TextView(this).apply {
-            text = "⋮"; textSize = 32f; gravity = Gravity.CENTER
-            setTextColor(WHITE); setPadding(dp(14), 0, dp(8), 0)
-            setOnClickListener { showSettingsMenu(this) }
+            text = "⋮"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(WHITE)
+            setPadding(dp(14), 0, dp(8), 0); setOnClickListener { showSettingsMenu(this) }
         }
         header.addView(menuButton, LinearLayout.LayoutParams(dp(48), dp(52)))
         root.addView(header)
@@ -126,8 +115,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFD8C9E2.toInt()); gravity = Gravity.CENTER
         })
         speedText = TextView(this).apply {
-            text = "—"; textSize = 88f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            text = "—"; textSize = 88f; typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             setTextColor(WHITE); gravity = Gravity.CENTER; includeFontPadding = false
         }
         speedCard.addView(speedText, LinearLayout.LayoutParams(-1, dp(112)))
@@ -143,8 +131,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFD8C9E2.toInt()); gravity = Gravity.CENTER
         })
         timerText = TextView(this).apply {
-            text = "03:00"; textSize = 66f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            text = "03:00"; textSize = 66f; typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             setTextColor(WHITE); gravity = Gravity.CENTER; includeFontPadding = false
         }
         timerCard.addView(timerText, LinearLayout.LayoutParams(-1, dp(94)))
@@ -167,22 +154,19 @@ class MainActivity : Activity() {
             background = rounded(WB_PURPLE, 18); isAllCaps = false
             setOnClickListener {
                 stopService(Intent(this@MainActivity, SpeedService::class.java))
+                stopService(Intent(this@MainActivity, FloatingWidgetService::class.java))
                 stateText.text = "ОСТАНОВЛЕН"; startButton.text = "ЗАПУСТИТЬ"
             }
         }
         root.addView(stopButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(root, LinearLayout.LayoutParams(-1, -1))
-        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root, LinearLayout.LayoutParams(-1, -1)) })
     }
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
         setPadding(dp(16), dp(14), dp(16), dp(12))
         background = GradientDrawable().apply {
-            setColor(0xAA160D20.toInt()); cornerRadius = dp(24).toFloat()
-            setStroke(dp(1), 0x66E5007D)
+            setColor(0xDD160D20.toInt()); cornerRadius = dp(24).toFloat(); setStroke(dp(1), 0x66E5007D)
         }
     }
 
@@ -190,128 +174,100 @@ class MainActivity : Activity() {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(Menu.NONE, 1, 1, "Настройки таймера")
         popup.menu.add(Menu.NONE, 2, 2, "Настройки предупреждений")
-        popup.menu.add(Menu.NONE, 3, 3, "Плавающий виджет")
+        popup.menu.add(Menu.NONE, 3, 3, "Включить плавающий виджет")
+        popup.menu.add(Menu.NONE, 4, 4, "Убрать плавающий виджет")
         popup.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> showTimerSettings()
                 2 -> showWarningSettings()
-                3 -> Toast.makeText(this, "Плавающий виджет пока не реализован", Toast.LENGTH_LONG).show()
+                3 -> enableFloatingWidget()
+                4 -> { stopService(Intent(this, FloatingWidgetService::class.java)); Toast.makeText(this, "Виджет убран", Toast.LENGTH_SHORT).show() }
             }
             true
         }
         popup.show()
     }
 
+    private fun enableFloatingWidget() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this).setTitle("Разрешение для виджета")
+                .setMessage("Разреши Speed Timer показываться поверх Яндекс Навигатора и других приложений. На следующем экране включи переключатель и вернись назад.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Открыть настройки") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        // This is a regular overlay service, not a foreground location service.
+        startService(Intent(this, FloatingWidgetService::class.java))
+        Toast.makeText(this, "Плавающий виджет включён", Toast.LENGTH_SHORT).show()
+    }
+
     private fun showTimerSettings() {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
-        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val threshold = addNumberField(box, "Порог скорости, км/ч", prefs.getInt("threshold", 95))
         val duration = addNumberField(box, "Длительность отсчёта, секунд", prefs.getInt("duration", 180))
         val reset = addNumberField(box, "Сброс после снижения скорости, секунд", prefs.getInt("reset", 20))
-        AlertDialog.Builder(this).setTitle("Настройки таймера").setView(box)
-            .setNegativeButton("Отмена", null)
+        AlertDialog.Builder(this).setTitle("Настройки таймера").setView(box).setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить") { _, _ ->
-                val t = threshold.text.toString().toIntOrNull()
-                val d = duration.text.toString().toIntOrNull()
+                val t = threshold.text.toString().toIntOrNull(); val d = duration.text.toString().toIntOrNull()
                 val r = reset.text.toString().toIntOrNull()
-                if (t == null || d == null || r == null || t !in 1..250 || d !in 10..7200 || r !in 1..600) {
+                if (t == null || d == null || r == null || t !in 1..250 || d !in 10..7200 || r !in 1..600)
                     Toast.makeText(this, "Проверь введённые значения", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putInt("threshold", t).putInt("duration", d).putInt("reset", r).apply()
-                    timerText.text = formatTime(d * 1000L)
-                    Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show()
-                }
+                else { prefs.edit().putInt("threshold", t).putInt("duration", d).putInt("reset", r).apply()
+                    timerText.text = formatTime(d * 1000L); Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show() }
             }.show()
     }
 
     private fun showWarningSettings() {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
         val first = addNumberField(box, "Первое предупреждение, секунд", prefs.getInt("warn1", 30))
         val second = addNumberField(box, "Второе предупреждение, секунд", prefs.getInt("warn2", 15))
-
         box.addView(TextView(this).apply {
-            text = "Громкость голоса: ${prefs.getInt("voice_volume", 85)}%"
-            setTextColor(Color.BLACK); textSize = 14f; setPadding(0, dp(12), 0, 0)
-            tag = "volume_label"
+            text = "Громкость голоса: ${prefs.getInt("voice_volume", 85)}%"; setTextColor(Color.BLACK)
+            textSize = 14f; setPadding(0, dp(12), 0, 0); tag = "volume_label"
         })
         val volumeLabel = box.getChildAt(box.childCount - 1) as TextView
         val volume = SeekBar(this).apply {
             max = 100; progress = prefs.getInt("voice_volume", 85).coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    volumeLabel.text = "Громкость голоса: $progress%"
-                }
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { volumeLabel.text = "Громкость голоса: $progress%" }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
         box.addView(volume, LinearLayout.LayoutParams(-1, dp(44)))
-
-        val preview1 = Button(this).apply {
-            text = "▶ Прослушать первое предупреждение"; isAllCaps = false
-            setOnClickListener { previewWarning("Браток, пора притормозить", volume.progress, false) }
-        }
-        box.addView(preview1, LinearLayout.LayoutParams(-1, dp(48)))
-        val preview2 = Button(this).apply {
-            text = "▶ Прослушать второе предупреждение"; isAllCaps = false
-            setOnClickListener { previewWarning("Тормози, блядь!", volume.progress, true) }
-        }
-        box.addView(preview2, LinearLayout.LayoutParams(-1, dp(48)))
-
-        val sound = android.widget.CheckBox(this).apply {
-            text = "Звуковые предупреждения"; setTextColor(Color.BLACK)
-            isChecked = prefs.getBoolean("sound", true)
-        }
-        val flash = android.widget.CheckBox(this).apply {
-            text = "Вспышка на втором предупреждении"; setTextColor(Color.BLACK)
-            isChecked = prefs.getBoolean("flash", true)
-        }
+        box.addView(Button(this).apply { text = "▶ Прослушать первое предупреждение"; isAllCaps = false
+            setOnClickListener { previewWarning("Браток, пора притормозить", volume.progress, false) } }, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(Button(this).apply { text = "▶ Прослушать второе предупреждение"; isAllCaps = false
+            setOnClickListener { previewWarning("Тормози, блядь!", volume.progress, true) } }, LinearLayout.LayoutParams(-1, dp(48)))
+        val sound = android.widget.CheckBox(this).apply { text = "Звуковые предупреждения"; setTextColor(Color.BLACK); isChecked = prefs.getBoolean("sound", true) }
+        val flash = android.widget.CheckBox(this).apply { text = "Вспышка на втором предупреждении"; setTextColor(Color.BLACK); isChecked = prefs.getBoolean("flash", true) }
         box.addView(sound); box.addView(flash)
-        AlertDialog.Builder(this).setTitle("Предупреждения").setView(box)
-            .setNegativeButton("Отмена", null)
+        AlertDialog.Builder(this).setTitle("Предупреждения").setView(box).setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить") { _, _ ->
-                val a = first.text.toString().toIntOrNull()
-                val b = second.text.toString().toIntOrNull()
-                if (a == null || b == null || a !in 1..7200 || b !in 1..7200 || b >= a) {
+                val a = first.text.toString().toIntOrNull(); val b = second.text.toString().toIntOrNull()
+                if (a == null || b == null || a !in 1..7200 || b !in 1..7200 || b >= a)
                     Toast.makeText(this, "Второе предупреждение должно быть ближе к концу", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putInt("warn1", a).putInt("warn2", b)
-                        .putInt("voice_volume", volume.progress)
-                        .putBoolean("sound", sound.isChecked)
-                        .putBoolean("flash", flash.isChecked).apply()
-                    Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show()
-                }
+                else prefs.edit().putInt("warn1", a).putInt("warn2", b).putInt("voice_volume", volume.progress)
+                    .putBoolean("sound", sound.isChecked).putBoolean("flash", flash.isChecked).apply()
             }.show()
     }
 
     private fun previewWarning(message: String, volume: Int, loud: Boolean) {
         val engine = previewTts
-        if (!previewTtsReady || engine == null) {
-            Toast.makeText(this, "Голосовой движок ещё запускается", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,
-                (volume / 100f * if (loud) 1f else 0.78f).coerceIn(0f, 1f))
-        }
+        if (!previewTtsReady || engine == null) { Toast.makeText(this, "Голосовой движок ещё запускается", Toast.LENGTH_SHORT).show(); return }
+        val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (volume / 100f * if (loud) 1f else 0.78f).coerceIn(0f, 1f)) }
         engine.speak(message, TextToSpeech.QUEUE_FLUSH, params, "preview-${System.currentTimeMillis()}")
     }
 
     private fun addNumberField(parent: LinearLayout, label: String, value: Int): EditText {
-        parent.addView(TextView(this).apply {
-            text = label; textSize = 14f; setTextColor(Color.BLACK)
-            setPadding(0, dp(8), 0, dp(2))
-        })
+        parent.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(Color.BLACK); setPadding(0, dp(8), 0, dp(2)) })
         return EditText(this).apply {
-            setSingleLine(true); setText(value.toString()); setTextColor(Color.BLACK)
-            setHintTextColor(0xFF777777.toInt())
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            parent.addView(this)
+            setSingleLine(true); setText(value.toString()); setTextColor(Color.BLACK); setHintTextColor(0xFF777777.toInt())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER; parent.addView(this)
         }
     }
 
@@ -319,8 +275,7 @@ class MainActivity : Activity() {
         val required = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) required.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
-        else startMonitoring()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS) else startMonitoring()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -328,8 +283,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_PERMISSIONS) {
             val granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (granted) startMonitoring()
-            else Toast.makeText(this, "Нужно разрешение на геолокацию", Toast.LENGTH_LONG).show()
+            if (granted) startMonitoring() else Toast.makeText(this, "Нужно разрешение на геолокацию", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -346,15 +300,10 @@ class MainActivity : Activity() {
         timerText.text = formatTime(remaining)
         val total = getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("duration", 180) * 1000L
         val ratio = if (total > 0) remaining.toFloat() / total else 1f
-        val redMix = (1f - ratio.coerceIn(0f, 1f))
-        val red = (255 * redMix).toInt().coerceIn(0, 255)
+        val redMix = 1f - ratio.coerceIn(0f, 1f)
         val green = (255 * (1f - redMix)).toInt().coerceIn(0, 255)
         timerText.setTextColor(Color.rgb(255, green, green))
-        stateText.text = when {
-            remaining <= 0L -> "ВРЕМЯ ВЫШЛО"
-            paused -> "ПАУЗА"
-            else -> "ОТСЧЁТ ИДЁТ"
-        }
+        stateText.text = when { remaining <= 0L -> "ВРЕМЯ ВЫШЛО"; paused -> "ПАУЗА"; else -> "ОТСЧЁТ ИДЁТ" }
         startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"
     }
 
@@ -362,16 +311,11 @@ class MainActivity : Activity() {
         val seconds = (ms.coerceAtLeast(0L) / 1000L).toInt()
         return "%02d:%02d".format(seconds / 60, seconds % 60)
     }
-
-    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radiusDp).toFloat()
-    }
+    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        previewTts?.stop()
-        previewTts?.shutdown()
-        previewTts = null
+        previewTts?.stop(); previewTts?.shutdown(); previewTts = null
         super.onDestroy()
     }
 }
