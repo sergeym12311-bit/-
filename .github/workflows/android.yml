@@ -25,6 +25,16 @@ jobs:
         run: |
           unzip -o SpeedTimer_cloud_build.zip -d project
           cd project/SpeedTimerAndroid
+
+          # Apply the editable Kotlin sources stored in the repository root.
+          SOURCE_DIR="$(dirname "$(find app/src/main -type f -name MainActivity.kt | head -n 1)")"
+          if [ -z "$SOURCE_DIR" ] || [ "$SOURCE_DIR" = "." ]; then
+            echo "Could not locate MainActivity.kt inside the Android project"
+            exit 1
+          fi
+          cp ../../MainActivity.kt "$SOURCE_DIR/MainActivity.kt"
+          cp ../../SpeedService.kt "$SOURCE_DIR/SpeedService.kt"
+
           sed -i 's/Theme.Material.DayNight.NoActionBar/Theme.Material.NoActionBar/g' app/src/main/res/values/styles.xml
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
 
