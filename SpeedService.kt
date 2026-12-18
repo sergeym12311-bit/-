@@ -29,6 +29,8 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private var warned1 = false
     private var warned2 = false
     private var finished = false
+    private var wasOverLimit = false
+    private var countdownMode = 0
     private var torchOn = false
     private var cameraId: String? = null
     private var tone: ToneGenerator? = null
@@ -36,6 +38,20 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private var ttsReady = false
     private val channel = "speed_timer"
     private val gpsStaleMs = 3_000L
+
+    private val countdownBeep = object : Runnable {
+        override fun run() {
+            if (!active || finished || remainingMs <= 0L || remainingMs > 15_000L) {
+                countdownMode = 0
+                return
+            }
+            val loud = remainingMs <= 10_000L
+            val newMode = if (loud) 2 else 1
+            if (newMode != countdownMode) countdownMode = newMode
+            beep(loud)
+            handler.postDelayed(this, if (loud) 320L else 650L)
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -93,12 +109,18 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         speedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val threshold = prefs.getInt("threshold", 95)
+        val over = speedKmh > threshold
+        if (over && !wasOverLimit && prefs.getBoolean("sound", true)) playOverspeedSignal()
+        wasOverLimit = over
+
         if (speedKmh >= threshold) {
             belowSince = 0L
             if (!finished && remainingMs > 0L) { active = true; lastTick = now }
         } else {
             if (belowSince == 0L) belowSince = now
             active = false
+            countdownMode = 0
+            handler.removeCallbacks(countdownBeep)
             if (now - belowSince >= prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L) resetTimer()
         }
         publishStatus()
@@ -109,7 +131,12 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         val now = SystemClock.elapsedRealtime()
         val delta = (now - lastTick).coerceAtLeast(0L)
         lastTick = now
-        if (lastGpsAt == 0L || now - lastGpsAt > gpsStaleMs) { active = false; return }
+        if (lastGpsAt == 0L || now - lastGpsAt > gpsStaleMs) {
+            active = false
+            countdownMode = 0
+            handler.removeCallbacks(countdownBeep)
+            return
+        }
         if (!active || finished || remainingMs <= 0L) return
         remainingMs = (remainingMs - delta).coerceAtLeast(0L)
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
@@ -119,15 +146,21 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
             warned1 = true
             if (prefs.getBoolean("sound", true)) speakWarning("Браток, пора притормозить", false)
         }
+        if (remainingMs <= 15_000L && countdownMode == 0 && prefs.getBoolean("sound", true)) {
+            handler.removeCallbacks(countdownBeep)
+            handler.post(countdownBeep)
+        }
         if (!warned2 && remainingMs <= warn2 && remainingMs > 0L) {
             warned2 = true
-            if (prefs.getBoolean("sound", true)) speakWarning("Тормози, блядь!", true)
             if (prefs.getBoolean("flash", true)) flashFor(5_000L)
         }
         if (remainingMs == 0L) {
             finished = true
             active = false
-            if (prefs.getBoolean("sound", true)) speakWarning("Время вышло. Притормози.", true)
+            countdownMode = 0
+            handler.removeCallbacks(countdownBeep)
+            if (prefs.getBoolean("sound", true))
+                speakWarning("Ебать, ты лох, въебался на бабки", true)
         }
     }
 
@@ -148,11 +181,17 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         } else beep(loud)
     }
 
+    private fun playOverspeedSignal() {
+        try { tone?.startTone(ToneGenerator.TONE_PROP_NACK, 260) } catch (_: Exception) { }
+    }
+
     private fun resetTimer() {
         remainingMs = getSharedPreferences("settings", MODE_PRIVATE)
             .getInt("duration", 180).coerceIn(10, 7200) * 1000L
         active = false; finished = false; warned1 = false; warned2 = false
         belowSince = 0L
+        countdownMode = 0
+        handler.removeCallbacks(countdownBeep)
         turnFlashOff()
         publishStatus()
     }
@@ -161,7 +200,7 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         try {
             tone?.startTone(
                 if (loud) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_PROP_BEEP,
-                if (loud) 900 else 250
+                if (loud) 180 else 110
             )
         } catch (_: Exception) { }
     }
