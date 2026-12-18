@@ -61,6 +61,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep Android's system navigation area dark even when the phone theme is light.
+        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 26) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = 0
+        }
         previewTts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 previewTtsReady = true
@@ -90,7 +97,6 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(12), dp(20), dp(18))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(0xFF21102F.toInt(), 0xFF42145D.toInt(), 0xFF21102F.toInt()))
-            // Truck artwork is included in the build archive; keep the WB gradient as a safe fallback.
             val bgId = resources.getIdentifier("wb_truck_bg", "drawable", packageName)
             if (bgId != 0) {
                 try { setBackgroundResource(bgId); background.alpha = 210 } catch (_: Exception) { }
@@ -198,7 +204,6 @@ class MainActivity : Activity() {
                 }.show()
             return
         }
-        // This is a regular overlay service, not a foreground location service.
         startService(Intent(this, FloatingWidgetService::class.java))
         Toast.makeText(this, "Плавающий виджет включён", Toast.LENGTH_SHORT).show()
     }
@@ -226,7 +231,7 @@ class MainActivity : Activity() {
         val first = addNumberField(box, "Первое предупреждение, секунд", prefs.getInt("warn1", 30))
         val second = addNumberField(box, "Второе предупреждение, секунд", prefs.getInt("warn2", 15))
         box.addView(TextView(this).apply {
-            text = "Громкость голоса: ${prefs.getInt("voice_volume", 85)}%"; setTextColor(Color.BLACK)
+            text = "Громкость голоса: ${prefs.getInt("voice_volume", 85)}%"; setTextColor(Color.WHITE)
             textSize = 14f; setPadding(0, dp(12), 0, 0); tag = "volume_label"
         })
         val volumeLabel = box.getChildAt(box.childCount - 1) as TextView
@@ -243,8 +248,8 @@ class MainActivity : Activity() {
             setOnClickListener { previewWarning("Браток, пора притормозить", volume.progress, false) } }, LinearLayout.LayoutParams(-1, dp(48)))
         box.addView(Button(this).apply { text = "▶ Прослушать второе предупреждение"; isAllCaps = false
             setOnClickListener { previewWarning("Тормози, блядь!", volume.progress, true) } }, LinearLayout.LayoutParams(-1, dp(48)))
-        val sound = android.widget.CheckBox(this).apply { text = "Звуковые предупреждения"; setTextColor(Color.BLACK); isChecked = prefs.getBoolean("sound", true) }
-        val flash = android.widget.CheckBox(this).apply { text = "Вспышка на втором предупреждении"; setTextColor(Color.BLACK); isChecked = prefs.getBoolean("flash", true) }
+        val sound = android.widget.CheckBox(this).apply { text = "Звуковые предупреждения"; setTextColor(Color.WHITE); isChecked = prefs.getBoolean("sound", true) }
+        val flash = android.widget.CheckBox(this).apply { text = "Вспышка на втором предупреждении"; setTextColor(Color.WHITE); isChecked = prefs.getBoolean("flash", true) }
         box.addView(sound); box.addView(flash)
         AlertDialog.Builder(this).setTitle("Предупреждения").setView(box).setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить") { _, _ ->
@@ -264,9 +269,9 @@ class MainActivity : Activity() {
     }
 
     private fun addNumberField(parent: LinearLayout, label: String, value: Int): EditText {
-        parent.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(Color.BLACK); setPadding(0, dp(8), 0, dp(2)) })
+        parent.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(Color.WHITE); setPadding(0, dp(8), 0, dp(2)) })
         return EditText(this).apply {
-            setSingleLine(true); setText(value.toString()); setTextColor(Color.BLACK); setHintTextColor(0xFF777777.toInt())
+            setSingleLine(true); setText(value.toString()); setTextColor(Color.WHITE); setHintTextColor(0xFFAAAAAA.toInt())
             inputType = android.text.InputType.TYPE_CLASS_NUMBER; parent.addView(this)
         }
     }
