@@ -29,53 +29,218 @@ jobs:
           fi
           cp ../../MainActivity.kt "$SOURCE_DIR/MainActivity.kt"
           cp ../../SpeedService.kt "$SOURCE_DIR/SpeedService.kt"
-          python3 - "$SOURCE_DIR/MainActivity.kt" <<'PY'
-          from pathlib import Path
-          import sys
-          f = Path(sys.argv[1])
-          s = f.read_text(encoding="utf-8")
-          import re
-          pattern = r"        val stopButton = Button\(this\)\.apply \{.*?        setContentView\(ScrollView\(this\)\.apply \{ isFillViewport = true; addView\(root, LinearLayout\.LayoutParams\(-1, -1\)\) \}\)"
-          new = """        val scroll = ScrollView(this).apply {
-              isFillViewport = true
-              clipToPadding = false
-              addView(root, LinearLayout.LayoutParams(-1, -1))
-          }
-          if (Build.VERSION.SDK_INT >= 21) {
-              scroll.setOnApplyWindowInsetsListener { view, insets ->
-                  view.setPadding(0, 0, 0, insets.systemWindowInsetBottom + dp(14))
-                  insets
-              }
-          }
-          setContentView(scroll)"""
-          s, count = re.subn(pattern, lambda _: new, s, count=1, flags=re.S)
-          if count != 1:
-              raise SystemExit("MainActivity patch failed: stop button block not found")
-          s = s.replace('setOnClickListener { requestPermissionsAndStart() }',
-                        'setOnClickListener { if (startButton.text == "ОСТАНОВИТЬ") stopMonitoring() else requestPermissionsAndStart() }', 1)
-          s = s.replace('startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"; stateText.text = "ОЖИДАНИЕ ПОРОГА"',
-                        'startButton.text = "ОСТАНОВИТЬ"; stateText.text = "ОЖИДАНИЕ ПОРОГА"', 1)
-          s = s.replace('startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"',
-                        'startButton.text = "ОСТАНОВИТЬ"', 1)
-          marker = '    private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {'
-          stop = """    private fun stopMonitoring() {
-              stopService(Intent(this, SpeedService::class.java))
-              startButton.text = "ЗАПУСТИТЬ"
-              stateText.text = "ОСТАНОВЛЕН"
-          }
-
-          """
-          if marker not in s:
-              raise SystemExit("MainActivity patch failed: renderStatus marker not found")
-          s = s.replace(marker, stop + marker, 1)
-          f.write_text(s, encoding="utf-8")
-          PY
           cp ../../FloatingWidgetService.kt "$SOURCE_DIR/FloatingWidgetService.kt"
           cp ../../AndroidManifest.xml app/src/main/AndroidManifest.xml
+          python3 - "$SOURCE_DIR/MainActivity.kt" <<'PY'
+          from pathlib import Path
+          import re, sys
+          f = Path(sys.argv[1])
+          s = f.read_text(encoding="utf-8")
+          if "import android.widget.FrameLayout" not in s:
+              s = s.replace("import android.widget.LinearLayout",
+                            "import android.widget.LinearLayout\nimport android.widget.FrameLayout\nimport android.widget.ImageView", 1)
+
+          # Replace the main screen with a responsive full-screen truck dashboard.
+          start = s.index("    private fun buildScreen() {")
+          end = s.index("    private fun card()", start)
+          layout = r'''
+              private fun buildScreen() {
+                  val frame = FrameLayout(this)
+                  val bgId = resources.getIdentifier("wb_truck_bg", "drawable", packageName)
+                  if (bgId != 0) {
+                      frame.addView(ImageView(this).apply {
+                          setImageResource(bgId)
+                          scaleType = ImageView.ScaleType.CENTER_CROP
+                      }, FrameLayout.LayoutParams(-1, -1))
+                  } else frame.setBackgroundColor(0xFF21102F.toInt())
+                  frame.addView(View(this).apply { setBackgroundColor(0x35060012) },
+                      FrameLayout.LayoutParams(-1, -1))
+
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER_HORIZONTAL
+                      setPadding(dp(20), dp(6), dp(20), dp(14))
+                  }
+                  val header = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  header.addView(TextView(this).apply {
+                      text = "◉"; textSize = 42f; setTextColor(0xFFB51BFF.toInt())
+                      gravity = Gravity.CENTER
+                  }, LinearLayout.LayoutParams(dp(58), dp(58)))
+                  val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  titles.addView(TextView(this).apply {
+                      text = "Speed Timer"; textSize = 22f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE)
+                  })
+                  titles.addView(TextView(this).apply {
+                      text = "Таймер ограничения скорости"; textSize = 13f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(0xFFE7D9F0.toInt())
+                  })
+                  header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+                  header.addView(TextView(this).apply {
+                      text = "⋮"; textSize = 32f; gravity = Gravity.CENTER
+                      setTextColor(WHITE); setOnClickListener { showSettingsMenu(this) }
+                  }, LinearLayout.LayoutParams(dp(38), dp(54)))
+                  content.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
+
+                  content.addView(TextView(this).apply {
+                      text = "Скорость:"; textSize = 25f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.CENTER
+                  }, LinearLayout.LayoutParams(-1, dp(36)))
+
+                  val speedRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                  }
+                  speedText = TextView(this).apply {
+                      text = "—"; textSize = 86f
+                      typeface = Typeface.create("sans-serif-black", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.CENTER
+                      includeFontPadding = false
+                  }
+                  speedRow.addView(speedText)
+                  speedRow.addView(TextView(this).apply {
+                      text = " км/ч"; textSize = 27f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.BOTTOM
+                      setPadding(dp(4), 0, 0, dp(12))
+                  })
+                  content.addView(speedRow, LinearLayout.LayoutParams(-1, dp(92)))
+
+                  val limitBadge = TextView(this).apply {
+                      text = "◉   Лимит: ${getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("threshold", 95)} км/ч"
+                      textSize = 20f; typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.CENTER
+                      setPadding(dp(18), dp(7), dp(18), dp(7))
+                      background = GradientDrawable().apply {
+                          setColor(0xDD160D20.toInt()); cornerRadius = dp(26).toFloat()
+                          setStroke(dp(2), 0xFFFF1764.toInt())
+                      }
+                      tag = "limit_badge"
+                  }
+                  content.addView(limitBadge, LinearLayout.LayoutParams(-2, dp(52)).apply { topMargin = dp(4) })
+
+                  content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+                  content.addView(TextView(this).apply {
+                      text = "Таймер:"; textSize = 25f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.CENTER
+                  }, LinearLayout.LayoutParams(-1, dp(36)))
+
+                  timerText = TextView(this).apply {
+                      text = "00:03:00"; textSize =  sixtyFour()
+                      typeface = Typeface.create("sans-serif-black", Typeface.BOLD_ITALIC)
+                      setTextColor(WHITE); gravity = Gravity.CENTER
+                      includeFontPadding = false
+                      background = GradientDrawable().apply {
+                          setColor(0xCC100711.toInt()); cornerRadius = dp(28).toFloat()
+                          setStroke(dp(2), 0xFFFF1764.toInt())
+                      }
+                  }
+                  content.addView(timerText, LinearLayout.LayoutParams(-1, dp(108)).apply {
+                      topMargin = dp(2); bottomMargin = dp(3)
+                  })
+
+                  stateText = TextView(this).apply {
+                      text = "ГОТОВ"; textSize = 19f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD_ITALIC)
+                      setTextColor(0xFFFF3030.toInt()); gravity = Gravity.CENTER
+                  }
+                  content.addView(stateText, LinearLayout.LayoutParams(-1, dp(40)))
+
+                  startButton = Button(this).apply {
+                      text = "▶  ЗАПУСТИТЬ"; textSize = 24f
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                      setTextColor(WHITE); isAllCaps = false
+                      background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                          intArrayOf(0xFFE000FF.toInt(), 0xFF8A00D4.toInt(), 0xFFBE00F5.toInt())).apply {
+                          cornerRadius = dp(42).toFloat()
+                          setStroke(dp(2), 0xFFFFA8FF.toInt())
+                      }
+                      elevation = dp(8).toFloat()
+                      setOnClickListener {
+                          if (text.toString().contains("ОСТАНОВИТЬ")) stopMonitoring()
+                          else requestPermissionsAndStart()
+                      }
+                  }
+                  content.addView(startButton, LinearLayout.LayoutParams(-1, dp(80)).apply {
+                      topMargin = dp(6); bottomMargin = dp(4)
+                  })
+
+                  val scroll = ScrollView(this).apply {
+                      isFillViewport = true; clipToPadding = false
+                      addView(content, LinearLayout.LayoutParams(-1, -1))
+                  }
+                  if (Build.VERSION.SDK_INT >= 21) {
+                      scroll.setOnApplyWindowInsetsListener { view, insets ->
+                          view.setPadding(0, 0, 0, insets.systemWindowInsetBottom + dp(8))
+                          insets
+                      }
+                  }
+                  frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+                  setContentView(frame)
+              }
+
+              private fun sixtyFour(): Float = 64f
+
+          '''
+          s = s[:start] + layout + s[end:]
+
+          # Replace status rendering to show the live limit, speed and countdown.
+          start = s.index("    private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {")
+          end = s.index("    private fun formatTime(ms: Long): String {", start)
+          render = r'''
+              private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {
+                  val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+                  val threshold = prefs.getInt("threshold", 95)
+                  speedText.text = if (speed <= 0f) "—" else String.format(Locale.getDefault(), "%.0f", speed)
+                  speedText.setTextColor(if (speed >= threshold) RED else WHITE)
+                  fun updateLimit(view: View?) {
+                      if (view is TextView && view.tag == "limit_badge")
+                          view.text = "◉   Лимит: $threshold км/ч"
+                      if (view is android.view.ViewGroup)
+                          for (i in 0 until view.childCount) updateLimit(view.getChildAt(i))
+                  }
+                  updateLimit(findViewById(android.R.id.content))
+                  timerText.text = formatTime(remaining)
+                  val total = prefs.getInt("duration", 180).coerceAtLeast(1) * 1000L
+                  val progress = (1f - remaining.toFloat() / total).coerceIn(0f, 1f)
+                  val fade = (255 * (1f - progress)).toInt().coerceIn(0, 255)
+                  timerText.setTextColor(Color.rgb(255, fade, fade))
+                  stateText.text = when {
+                      remaining <= 0L -> "⚠ ВРЕМЯ ВЫШЛО!"
+                      remaining <= 15_000L -> "⚠ Осталось ${(remaining + 999) / 1000} секунд!"
+                      paused -> "ОЖИДАНИЕ ПОРОГА"
+                      else -> ""
+                  }
+                  startButton.text = "⏹  ОСТАНОВИТЬ"
+              }
+
+          '''
+          s = s[:start] + render + s[end:]
+
+          # HH:MM:SS format like the supplied reference image.
+          s = s.replace('return "%02d:%02d".format(seconds / 60, seconds % 60)',
+                        'return "%02d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60)', 1)
+          s = s.replace('startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"; stateText.text = "ОЖИДАНИЕ ПОРОГА"',
+                        'startButton.text = "⏹  ОСТАНОВИТЬ"; stateText.text = "ОЖИДАНИЕ ПОРОГА"', 1)
+          marker = '    private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {'
+          if 'private fun stopMonitoring()' not in s:
+              s = s.replace(marker, '''    private fun stopMonitoring() {
+                  stopService(Intent(this, SpeedService::class.java))
+                  startButton.text = "▶  ЗАПУСТИТЬ"
+                  stateText.text = "МОНИТОРИНГ ОСТАНОВЛЕН"
+              }
+
+          ''' + marker, 1)
+          f.write_text(s, encoding="utf-8")
+          PY
           mkdir -p app/src/main/res/drawable app/src/main/res/drawable-nodpi
           cp ../../speed_timer_icon.xml app/src/main/res/drawable/speed_timer_icon.xml
-          # Remove the background image shipped inside the project ZIP first.
-          # Otherwise PNG and WEBP with the same resource name collide.
           rm -f app/src/main/res/drawable-nodpi/wb_truck_bg.png
           rm -f app/src/main/res/drawable-nodpi/wb_truck_bg.webp
           cp ../../wb_truck_bg.webp app/src/main/res/drawable-nodpi/wb_truck_bg.webp
