@@ -29,10 +29,52 @@ jobs:
           fi
           cp ../../MainActivity.kt "$SOURCE_DIR/MainActivity.kt"
           cp ../../SpeedService.kt "$SOURCE_DIR/SpeedService.kt"
+          python3 - "$SOURCE_DIR/MainActivity.kt" <<'PY'
+          from pathlib import Path
+          import sys
+          f = Path(sys.argv[1])
+          s = f.read_text(encoding="utf-8")
+          import re
+          pattern = r"        val stopButton = Button\(this\)\.apply \{.*?        setContentView\(ScrollView\(this\)\.apply \{ isFillViewport = true; addView\(root, LinearLayout\.LayoutParams\(-1, -1\)\) \}\)"
+          new = """        val scroll = ScrollView(this).apply {
+              isFillViewport = true
+              clipToPadding = false
+              addView(root, LinearLayout.LayoutParams(-1, -1))
+          }
+          if (Build.VERSION.SDK_INT >= 21) {
+              scroll.setOnApplyWindowInsetsListener { view, insets ->
+                  view.setPadding(0, 0, 0, insets.systemWindowInsetBottom + dp(14))
+                  insets
+              }
+          }
+          setContentView(scroll)"""
+          s, count = re.subn(pattern, lambda _: new, s, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("MainActivity patch failed: stop button block not found")
+          s = s.replace('setOnClickListener { requestPermissionsAndStart() }',
+                        'setOnClickListener { if (startButton.text == "ОСТАНОВИТЬ") stopMonitoring() else requestPermissionsAndStart() }', 1)
+          s = s.replace('startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"; stateText.text = "ОЖИДАНИЕ ПОРОГА"',
+                        'startButton.text = "ОСТАНОВИТЬ"; stateText.text = "ОЖИДАНИЕ ПОРОГА"', 1)
+          s = s.replace('startButton.text = "МОНИТОРИНГ ЗАПУЩЕН"',
+                        'startButton.text = "ОСТАНОВИТЬ"', 1)
+          marker = '    private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {'
+          stop = """    private fun stopMonitoring() {
+              stopService(Intent(this, SpeedService::class.java))
+              startButton.text = "ЗАПУСТИТЬ"
+              stateText.text = "ОСТАНОВЛЕН"
+          }
+
+          """
+          if marker not in s:
+              raise SystemExit("MainActivity patch failed: renderStatus marker not found")
+          s = s.replace(marker, stop + marker, 1)
+          f.write_text(s, encoding="utf-8")
+          PY
           cp ../../FloatingWidgetService.kt "$SOURCE_DIR/FloatingWidgetService.kt"
           cp ../../AndroidManifest.xml app/src/main/AndroidManifest.xml
-          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/drawable app/src/main/res/drawable-nodpi
           cp ../../speed_timer_icon.xml app/src/main/res/drawable/speed_timer_icon.xml
+          cp ../../wb_truck_bg.webp app/src/main/res/drawable-nodpi/wb_truck_bg.webp
           sed -i 's/Theme.Material.DayNight.NoActionBar/Theme.Material.NoActionBar/g' app/src/main/res/values/styles.xml
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
       - name: Upload APK
