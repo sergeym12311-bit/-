@@ -36,6 +36,16 @@ jobs:
           import re, sys
           f = Path(sys.argv[1])
           s = f.read_text(encoding="utf-8")
+          # Force dark Material styling for popup menus and all settings dialogs,
+          # regardless of the phone's system light/dark setting.
+          s = s.replace(
+              "PopupMenu(this, anchor)",
+              "PopupMenu(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material), anchor)"
+          )
+          s = s.replace(
+              "AlertDialog.Builder(this)",
+              "AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))"
+          )
           if "import android.widget.FrameLayout" not in s:
               s = s.replace("import android.widget.LinearLayout",
                             "import android.widget.LinearLayout\nimport android.widget.FrameLayout\nimport android.widget.ImageView", 1)
