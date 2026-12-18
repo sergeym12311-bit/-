@@ -74,6 +74,10 @@ jobs:
           cp ../../AndroidManifest.xml app/src/main/AndroidManifest.xml
           mkdir -p app/src/main/res/drawable app/src/main/res/drawable-nodpi
           cp ../../speed_timer_icon.xml app/src/main/res/drawable/speed_timer_icon.xml
+          # Remove the background image shipped inside the project ZIP first.
+          # Otherwise PNG and WEBP with the same resource name collide.
+          rm -f app/src/main/res/drawable-nodpi/wb_truck_bg.png
+          rm -f app/src/main/res/drawable-nodpi/wb_truck_bg.webp
           cp ../../wb_truck_bg.webp app/src/main/res/drawable-nodpi/wb_truck_bg.webp
           sed -i 's/Theme.Material.DayNight.NoActionBar/Theme.Material.NoActionBar/g' app/src/main/res/values/styles.xml
           gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
