@@ -61,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Keep Android's system navigation area dark even when the phone theme is light.
         window.navigationBarColor = Color.BLACK
         window.statusBarColor = Color.TRANSPARENT
