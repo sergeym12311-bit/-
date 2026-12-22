@@ -114,14 +114,21 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         wasOverLimit = over
 
         if (speedKmh >= threshold) {
+            // Превышение/скорость на лимите: отменяем ожидаемый сброс.
             belowSince = 0L
-            if (!finished && remainingMs > 0L) { active = true; lastTick = now }
+            if (!finished && remainingMs > 0L) {
+                active = true
+            }
         } else {
+            // После первого превышения таймер НЕ ставим на паузу.
+            // Он продолжает идти, пока скорость непрерывно ниже лимита.
             if (belowSince == 0L) belowSince = now
-            active = false
-            countdownMode = 0
-            handler.removeCallbacks(countdownBeep)
-            if (now - belowSince >= prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L) resetTimer()
+
+            // Сбрасываем только после полного заданного интервала ниже лимита.
+            val resetAfterMs = prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L
+            if (active && !finished && now - belowSince >= resetAfterMs) {
+                resetTimer()
+            }
         }
         publishStatus()
         updateNotification()
@@ -188,7 +195,10 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private fun resetTimer() {
         remainingMs = getSharedPreferences("settings", MODE_PRIVATE)
             .getInt("duration", 180).coerceIn(10, 7200) * 1000L
-        active = false; finished = false; warned1 = false; warned2 = false
+        active = false
+        finished = false
+        warned1 = false
+        warned2 = false
         belowSince = 0L
         countdownMode = 0
         handler.removeCallbacks(countdownBeep)
@@ -270,7 +280,10 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         try { lm.removeUpdates(this) } catch (_: Exception) { }
-        turnFlashOff(); tone?.release(); tts?.stop(); tts?.shutdown()
+        turnFlashOff()
+        tone?.release()
+        tts?.stop()
+        tts?.shutdown()
         super.onDestroy()
     }
 }
