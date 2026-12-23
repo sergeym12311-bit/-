@@ -95,8 +95,21 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            ttsReady = true
-            tts?.language = Locale("ru", "RU")
+            val engine = tts ?: return
+            val languageResult = engine.setLanguage(Locale("ru", "RU"))
+            val selectedVoice = getSharedPreferences("settings", MODE_PRIVATE)
+                .getString("tts_voice", null)
+
+            if (!selectedVoice.isNullOrBlank() &&
+                languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.voices?.firstOrNull { it.name == selectedVoice }?.let {
+                    engine.voice = it
+                }
+            }
+
+            ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
         }
     }
 
@@ -110,26 +123,26 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val threshold = prefs.getInt("threshold", 95)
         val over = speedKmh > threshold
-        if (over && !wasOverLimit && prefs.getBoolean("sound", true)) playOverspeedSignal()
+
+        if (over && !wasOverLimit && prefs.getBoolean("sound", true)) {
+            playOverspeedSignal()
+        }
         wasOverLimit = over
 
         if (speedKmh >= threshold) {
-            // Превышение/скорость на лимите: отменяем ожидаемый сброс.
             belowSince = 0L
             if (!finished && remainingMs > 0L) {
                 active = true
             }
         } else {
-            // После первого превышения таймер НЕ ставим на паузу.
-            // Он продолжает идти, пока скорость непрерывно ниже лимита.
             if (belowSince == 0L) belowSince = now
 
-            // Сбрасываем только после полного заданного интервала ниже лимита.
             val resetAfterMs = prefs.getInt("reset", 20).coerceIn(1, 600) * 1000L
             if (active && !finished && now - belowSince >= resetAfterMs) {
                 resetTimer()
             }
         }
+
         publishStatus()
         updateNotification()
     }
@@ -138,36 +151,46 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         val now = SystemClock.elapsedRealtime()
         val delta = (now - lastTick).coerceAtLeast(0L)
         lastTick = now
+
         if (lastGpsAt == 0L || now - lastGpsAt > gpsStaleMs) {
             active = false
             countdownMode = 0
             handler.removeCallbacks(countdownBeep)
             return
         }
+
         if (!active || finished || remainingMs <= 0L) return
+
         remainingMs = (remainingMs - delta).coerceAtLeast(0L)
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         val warn1 = prefs.getInt("warn1", 30).coerceAtLeast(1) * 1000L
         val warn2 = prefs.getInt("warn2", 15).coerceAtLeast(1) * 1000L
+
         if (!warned1 && remainingMs <= warn1 && remainingMs > warn2) {
             warned1 = true
-            if (prefs.getBoolean("sound", true)) speakWarning("Браток, пора притормозить", false)
+            if (prefs.getBoolean("sound", true)) {
+                speakWarning("Братишка, пора притормозить", false)
+            }
         }
+
         if (remainingMs <= 15_000L && countdownMode == 0 && prefs.getBoolean("sound", true)) {
             handler.removeCallbacks(countdownBeep)
             handler.post(countdownBeep)
         }
+
         if (!warned2 && remainingMs <= warn2 && remainingMs > 0L) {
             warned2 = true
             if (prefs.getBoolean("flash", true)) flashFor(5_000L)
         }
+
         if (remainingMs == 0L) {
             finished = true
             active = false
             countdownMode = 0
             handler.removeCallbacks(countdownBeep)
-            if (prefs.getBoolean("sound", true))
+            if (prefs.getBoolean("sound", true)) {
                 speakWarning("Ебать, ты лох, въебался на бабки", true)
+            }
         }
     }
 
@@ -176,20 +199,31 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
         val masterVolume = prefs.getInt("voice_volume", 85).coerceIn(0, 100) / 100f
         val level = (masterVolume * if (loud) 1.0f else 0.78f).coerceIn(0f, 1f)
         val engine = tts
+
         if (ttsReady && engine != null) {
             try {
                 val params = Bundle().apply {
                     putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, level)
                     putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
                 }
-                engine.speak(message, TextToSpeech.QUEUE_FLUSH, params,
-                    "speed-warning-${SystemClock.elapsedRealtime()}")
-            } catch (_: Exception) { beep(loud) }
-        } else beep(loud)
+                engine.speak(
+                    message,
+                    TextToSpeech.QUEUE_FLUSH,
+                    params,
+                    "speed-warning-${SystemClock.elapsedRealtime()}"
+                )
+            } catch (_: Exception) {
+                beep(loud)
+            }
+        } else {
+            beep(loud)
+        }
     }
 
     private fun playOverspeedSignal() {
-        try { tone?.startTone(ToneGenerator.TONE_PROP_NACK, 260) } catch (_: Exception) { }
+        try {
+            tone?.startTone(ToneGenerator.TONE_PROP_NACK, 260)
+        } catch (_: Exception) { }
     }
 
     private fun resetTimer() {
@@ -228,7 +262,9 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private fun turnFlashOff() {
         if (!torchOn) return
         try {
-            cameraId?.let { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(it, false) }
+            cameraId?.let {
+                (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(it, false)
+            }
         } catch (_: Exception) { }
         torchOn = false
     }
@@ -252,13 +288,20 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     }
 
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, StopReceiverService::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, StopReceiverService::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, channel)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Speed Timer • ${String.format(Locale.US, "%.0f", speedKmh)} км/ч")
-            .setContentText(text).setContentIntent(open).setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop).build()
+            .setContentText(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
+            .build()
     }
 
     private fun updateNotification() {
@@ -277,6 +320,7 @@ class SpeedService : Service(), LocationListener, TextToSpeech.OnInitListener {
     }
 
     override fun onBind(intent: Intent?) = null
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         try { lm.removeUpdates(this) } catch (_: Exception) { }
