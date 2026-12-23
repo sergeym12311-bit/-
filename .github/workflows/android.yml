@@ -201,7 +201,10 @@ jobs:
           s = s[:start] + layout + s[end:]
 
           # Replace status rendering to show the live limit, speed and countdown.
-          start = s.index("    private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {")
+          m = re.search(r"(?m)^    private fun renderStatus\s*\(", s)
+if not m:
+    raise RuntimeError("Could not locate renderStatus() in MainActivity.kt")
+start = m.start()
           end = s.index("    private fun formatTime(ms: Long): String {", start)
           render = r'''
               private fun renderStatus(speed: Float, remaining: Long, paused: Boolean) {
